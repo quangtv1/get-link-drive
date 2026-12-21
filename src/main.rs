@@ -75,6 +75,8 @@ fn main() -> eframe::Result {
             .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon/icon.png")).unwrap_or_default())
             .with_min_inner_size([640.0, 520.0])
             .with_drag_and_drop(true),
+        // Mở cửa sổ giữa màn hình.
+        centered: true,
         ..Default::default()
     };
     eframe::run_native(
