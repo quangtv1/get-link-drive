@@ -54,9 +54,10 @@ jobs:
           cargo build --release --locked
           GOI=goi-dmg
           APP="$GOI/Get Link Drive.app"
-          mkdir -p "$APP/Contents/MacOS"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
           cp target/release/get-link-drive "$APP/Contents/MacOS/get-link-drive"
           cp packaging/Info.plist "$APP/Contents/Info.plist"
+          cp assets/icon/icon.icns "$APP/Contents/Resources/icon.icns"
           codesign --force --deep --sign - "$APP"
           ln -s /Applications "$GOI/Applications"
           hdiutil create -volname "Get Link Drive" -srcfolder "$GOI" -ov -format UDZO get-link-drive.dmg
