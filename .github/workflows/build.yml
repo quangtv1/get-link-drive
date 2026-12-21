@@ -20,10 +20,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Cùng một tên cho cả hai bản, không kèm số phiên bản.
           - os: windows-latest
-            ten: get-link-drive-windows-x64
+            file: get-link-drive.exe
+            nhan: windows
           - os: macos-latest
-            ten: get-link-drive-macos-apple-silicon
+            file: get-link-drive.dmg
+            nhan: macos-apple-silicon
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -38,29 +41,29 @@ jobs:
         shell: pwsh
         run: |
           cargo build --release --locked
-          New-Item -ItemType Directory dist | Out-Null
-          Copy-Item target/release/get-link-drive.exe dist/get-link-drive.exe
-          Compress-Archive -Path dist/get-link-drive.exe -DestinationPath "${{ matrix.ten }}.zip"
+          Copy-Item target/release/get-link-drive.exe get-link-drive.exe
 
-      # macos-latest chạy chip Apple: build thẳng cho Apple Silicon.
+      # macos-latest chạy chip Apple: build thẳng cho Apple Silicon, đóng gói .app trong .dmg.
       - name: Build macOS (Apple Silicon)
         if: runner.os == 'macOS'
         run: |
           cargo build --release --locked
-          APP="dist/Get Link Drive.app"
+          GOI=goi-dmg
+          APP="$GOI/Get Link Drive.app"
           mkdir -p "$APP/Contents/MacOS"
           cp target/release/get-link-drive "$APP/Contents/MacOS/get-link-drive"
           cp packaging/Info.plist "$APP/Contents/Info.plist"
           codesign --force --deep --sign - "$APP"
-          (cd dist && ditto -c -k --keepParent "Get Link Drive.app" "../${{ matrix.ten }}.zip")
+          ln -s /Applications "$GOI/Applications"
+          hdiutil create -volname "Get Link Drive" -srcfolder "$GOI" -ov -format UDZO get-link-drive.dmg
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.ten }}
-          path: ${{ matrix.ten }}.zip
+          name: get-link-drive-${{ matrix.nhan }}
+          path: ${{ matrix.file }}
 
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.ten }}.zip
+          files: ${{ matrix.file }}
