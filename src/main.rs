@@ -124,7 +124,7 @@ fn danh_sach(ui: &mut egui::Ui, tieu_de: &str, ds: &[String]) {
     }
     egui::CollapsingHeader::new(egui::RichText::new(format!("{tieu_de} ({})", ds.len())).font(gd::dam(13.0))).show(ui, |ui| {
         for s in ds.iter().take(300) {
-            ui.label(egui::RichText::new(s).font(gd::chu(12.5)).color(gd::CHU_VUA));
+            ui.add(egui::Label::new(egui::RichText::new(s).font(gd::chu(12.5)).color(gd::CHU_VUA)).wrap_mode(egui::TextWrapMode::Wrap));
         }
         if ds.len() > 300 {
             ui.label(format!("… và {} mục khác", ds.len() - 300));
@@ -280,11 +280,16 @@ impl eframe::App for App {
                                 gd::o_so(ui, rong, &so(b.trung_ten.len()), "Tên dạng \"(1)\"", if b.trung_ten.is_empty() { gd::CHU_PHU } else { gd::CAM });
                             });
                             ui.add_space(4.0);
-                            egui::Grid::new("so-lieu").num_columns(2).spacing([20.0, 6.0]).show(ui, |ui| {
+                            {
+                                // Nhãn cột trái rộng cố định; giá trị dài (đường dẫn) xuống dòng trong phần còn lại.
                                 let mut dong = |k: &str, v: String| {
-                                    ui.label(egui::RichText::new(k).color(gd::CHU_PHU));
-                                    ui.label(v);
-                                    ui.end_row();
+                                    ui.horizontal_top(|ui| {
+                                        ui.allocate_ui_with_layout(egui::vec2(110.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                                            ui.set_width(110.0);
+                                            ui.label(egui::RichText::new(k).color(gd::CHU_PHU));
+                                        });
+                                        ui.add(egui::Label::new(v).wrap_mode(egui::TextWrapMode::Wrap));
+                                    });
                                 };
                                 dong("Thư mục", b.goc.display().to_string());
                                 dong("Thư mục con", so(b.so_thu_muc));
@@ -292,7 +297,7 @@ impl eframe::App for App {
                                 dong("Thời gian", format!("{:.1} giây", b.giay));
                                 let sheet = if b.so_sheet > 1 { format!("  ({} sheet, mỗi sheet 65.000 dòng)", b.so_sheet) } else { String::new() };
                                 dong("File Excel", format!("{}{sheet}", b.file_ra.display()));
-                            });
+                            }
                             if b.co_link == 0 {
                                 ui.label(egui::RichText::new("Không đọc được link nào: thư mục có nằm trong ổ Google Drive không, và Google Drive có đang chạy không?").color(gd::DO));
                             }
