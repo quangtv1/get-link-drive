@@ -6,12 +6,14 @@ use std::time::Duration;
 
 const TOKEN: Option<&str> = option_env!("TELEGRAM_TOKEN");
 const CHAT_ID: Option<&str> = option_env!("TELEGRAM_CHAT_ID");
-const GACH: &str = "-----------------";
+const GACH: &str = "----------------------------------";
 
 /// Thông tin máy kèm mỗi tin.
 pub struct ThongTinMay {
     pub ma: String,
     pub ten: String,
+    pub model: String,
+    pub chi_tiet: String,
     pub mac: String,
     pub ip_noi_bo: String,
     pub ip_public: String,
@@ -42,7 +44,7 @@ pub fn gui_nen(kq: KetQua) {
         return;
     }
     std::thread::spawn(move || {
-        let tin = soan_tin(&thong_tin_may(), &kq, &chrono::Local::now().format("%d.%m.%Y, %H:%M:%S").to_string());
+        let tin = soan_tin(&thong_tin_may(), &kq, &chrono::Local::now().format("%H:%M:%S · %d.%m.%Y").to_string());
         if let Err(e) = gui(&tin) {
             eprintln!("Không gửi được Telegram: {e}");
         }
@@ -88,11 +90,11 @@ fn so_thuc(x: f64) -> String {
     if le.is_empty() { n } else { format!("{n},{le}") }
 }
 
-/// "X phút, Y,Z giây" (như phutGiay của sohoa-sm).
+/// "X phút Y.Z giây" (như phutGiay của sohoa-sm).
 fn phut_giay(giay: f32) -> String {
     let g = giay.max(0.0);
     let phut = (g / 60.0).floor();
-    format!("{} phút, {} giây", phut as u64, format!("{:.1}", g - phut * 60.0).replace('.', ","))
+    format!("{} phút {:.1} giây", phut as u64, g - phut * 60.0)
 }
 
 /// Đường dẫn quá dài thì giữ 1000 ký tự cuối (như thuMucGon của sohoa-sm).
@@ -101,34 +103,41 @@ fn thu_muc_gon(s: &str) -> String {
     if n > 1000 { format!("…{}", s.chars().skip(n - 1000).collect::<String>()) } else { s.to_string() }
 }
 
-/// Tin chữ thường (không HTML), cùng khung với sohoa-sm: tiêu đề, phần máy tính, đường gạch, phần chức năng.
+/// Tin chữ thường (không HTML), cùng khung với sohoa-sm: tiêu đề, (Lúc …), gạch, phần máy tính, gạch,
+/// phần chi tiết; thời gian chạy luôn là dòng cuối.
 pub fn soan_tin(may: &ThongTinMay, kq: &KetQua, luc: &str) -> String {
-    let chuc_nang = [
+    let mut m = vec![format!("Mã máy: {}", may.ma), format!("Tên máy: {}", may.ten)];
+    if !may.model.is_empty() {
+        m.push(format!("Model: {}", may.model));
+    }
+    if !may.chi_tiet.is_empty() {
+        m.push(format!("Chi tiết: {}", may.chi_tiet));
+    }
+    m.extend([format!("Địa chỉ MAC: {}", may.mac), format!("IP nội bộ: {} ({})", may.ip_noi_bo, may.ip_public), format!("Phiên bản: {}", may.phien_ban)]);
+    let ct = [
         format!("Ổ Drive: {}", kq.o_drive),
         format!("Thư mục: {}", thu_muc_gon(&kq.thu_muc)),
         format!("File PDF: {}", so(kq.so_pdf)),
         format!("Có link: {}/{} · thiếu {}", so(kq.co_link), so(kq.so_pdf), so(kq.chua_co_link)),
         format!("Tên dạng (1): {}", so(kq.ten_trung)),
         format!("Thư mục con: {}", so(kq.thu_muc_con)),
-        format!("Dung lượng: {} GB", so_thuc(kq.dung_luong as f64 / 1e9)),
+        if kq.dung_luong >= 1_000_000_000 {
+            format!("Dung lượng: {} GB", so_thuc(kq.dung_luong as f64 / 1e9))
+        } else {
+            format!("Dung lượng: {} MB", so_thuc(kq.dung_luong as f64 / 1e6))
+        },
         format!("File Excel: {}", kq.file_excel),
-        format!("Thời điểm: {luc}"),
         format!("Thời gian chạy: {}", phut_giay(kq.giay)),
     ];
-    format!(
-        "🔗 LẤY LINK DRIVE\n\nThông tin máy tính\n- Mã máy: {}\n- Tên PC: {}\n- Địa chỉ MAC: {}\n- IP nội bộ: {}\n- IP public: {}\n- Phiên bản: {}\n{GACH}\nThông tin chức năng\n{}",
-        may.ma,
-        may.ten,
-        may.mac,
-        may.ip_noi_bo,
-        may.ip_public,
-        may.phien_ban,
-        chuc_nang.iter().map(|d| format!("- {d}")).collect::<Vec<_>>().join("\n")
-    )
+    let gach = |v: &[String]| v.iter().map(|d| format!("- {d}")).collect::<Vec<_>>().join("\n");
+    format!("🔗 LẤY LINK DRIVE\n(Lúc {luc})\n{GACH}\nThông tin máy tính\n{}\n{GACH}\nThông tin chi tiết:\n{}", gach(&m), gach(&ct))
 }
 
 pub fn thong_tin_may() -> ThongTinMay {
+    let (model, chi_tiet) = crate::may_tinh::doc_may();
     ThongTinMay {
+        model,
+        chi_tiet,
         ma: ma_may(),
         ten: whoami::devicename().unwrap_or_else(|_| "?".into()),
         mac: match mac_address::get_mac_address() {
@@ -205,14 +214,23 @@ mod tests {
 
     #[test]
     fn tin_dung_khung() {
-        let may = ThongTinMay { ma: "SM-0000-0000-0000".into(), ten: "pc".into(), mac: "?".into(), ip_noi_bo: "?".into(), ip_public: "?".into(), phien_ban: "0.1.0".into() };
+        let may = ThongTinMay { ma: "SM-0000-0000-0000".into(), ten: "pc".into(), model: "MSI MS-7D90".into(), chi_tiet: "CPU: i5, RAM: 32 GB".into(), mac: "?".into(), ip_noi_bo: "?".into(), ip_public: "?".into(), phien_ban: "0.1.0".into() };
         let kq = KetQua { o_drive: "My Drive".into(), thu_muc: "/a".into(), so_pdf: 53714, co_link: 53714, chua_co_link: 0, ten_trung: 76, thu_muc_con: 560, dung_luong: 12_345_000_000, giay: 75.25, file_excel: "link_a.xlsx".into() };
-        let t = soan_tin(&may, &kq, "21.12.2026, 10:00:00");
-        assert!(t.starts_with("🔗 LẤY LINK DRIVE\n\nThông tin máy tính\n- Mã máy: SM-0000-0000-0000\n- Tên PC: pc\n- Địa chỉ MAC"));
-        assert!(t.contains("- File PDF: 53.714\n") && t.contains("- Có link: 53.714/53.714 · thiếu 0\n"));
-        assert!(t.contains("- Dung lượng: 12,35 GB") && t.contains("- Thời gian chạy: 1 phút, 15,2 giây"));
+        let t = soan_tin(&may, &kq, "10:00:00 · 21.12.2026");
+        assert!(t.starts_with("🔗 LẤY LINK DRIVE\n(Lúc 10:00:00 · 21.12.2026)\n-----"), "{t}");
+        assert!(t.contains("- Tên máy: pc\n- Model: MSI MS-7D90\n- Chi tiết: CPU: i5, RAM: 32 GB\n- Địa chỉ MAC: ?\n- IP nội bộ: ? (?)\n"));
+        assert!(t.contains("\nThông tin chi tiết:\n- Ổ Drive: My Drive\n") && t.contains("- Có link: 53.714/53.714 · thiếu 0\n"));
+        assert!(t.contains("- Dung lượng: 12,35 GB") && t.ends_with("\n- Thời gian chạy: 1 phút 15.2 giây"));
         assert_eq!((so_thuc(12.3), so_thuc(5.0), so_thuc(1234.5)), ("12,3".into(), "5".into(), "1.234,5".into()));
         assert!(t.contains(GACH));
+    }
+
+    /// In tin với thông tin máy thật (cần mạng cho IP public).
+    #[test]
+    #[ignore = "cần mạng"]
+    fn in_tin_may_that() {
+        let kq = KetQua { o_drive: "My Drive".into(), thu_muc: "/a".into(), so_pdf: 10, co_link: 10, chua_co_link: 0, ten_trung: 0, thu_muc_con: 1, dung_luong: 1_000_000, giay: 1.1, file_excel: "link_a.xlsx".into() };
+        println!("{}", soan_tin(&thong_tin_may(), &kq, "10:00:00 · 21.12.2026"));
     }
 
     #[test]

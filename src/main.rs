@@ -3,6 +3,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")] // không mở cửa sổ đen trên Windows
 
 mod giao_dien;
+mod may_tinh;
 mod quet;
 mod telegram;
 mod xuat_excel;
