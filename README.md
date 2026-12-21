@@ -22,7 +22,7 @@ Mỗi sheet tối đa 65.000 dòng (giới hạn link của Excel); nhiều hơn
 Vào tab **Actions** (bản build mới nhất) hoặc **Releases**:
 
 - `get-link-drive-windows-x64.zip`: giải nén, chạy `get-link-drive.exe`.
-- `get-link-drive-macos-universal.zip`: giải nén, kéo `Get Link Drive.app` vào Applications. App chưa ký bằng chứng chỉ Apple: lần đầu bấm chuột phải → **Open**.
+- `get-link-drive-macos-apple-silicon.zip`: giải nén, kéo `Get Link Drive.app` vào Applications (Mac chip Apple M1 trở lên). App chưa ký bằng chứng chỉ Apple: lần đầu bấm chuột phải → **Open**.
 
 ## Cách lấy mã file
 

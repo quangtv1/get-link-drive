@@ -23,13 +23,11 @@ jobs:
           - os: windows-latest
             ten: get-link-drive-windows-x64
           - os: macos-latest
-            ten: get-link-drive-macos-universal
+            ten: get-link-drive-macos-apple-silicon
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
 
       - name: Test
@@ -44,16 +42,14 @@ jobs:
           Copy-Item target/release/get-link-drive.exe dist/get-link-drive.exe
           Compress-Archive -Path dist/get-link-drive.exe -DestinationPath "${{ matrix.ten }}.zip"
 
-      - name: Build macOS (Apple Silicon + Intel)
+      # macos-latest chạy chip Apple: build thẳng cho Apple Silicon.
+      - name: Build macOS (Apple Silicon)
         if: runner.os == 'macOS'
         run: |
-          cargo build --release --locked --target aarch64-apple-darwin
-          cargo build --release --locked --target x86_64-apple-darwin
+          cargo build --release --locked
           APP="dist/Get Link Drive.app"
           mkdir -p "$APP/Contents/MacOS"
-          lipo -create -output "$APP/Contents/MacOS/get-link-drive" \
-            target/aarch64-apple-darwin/release/get-link-drive \
-            target/x86_64-apple-darwin/release/get-link-drive
+          cp target/release/get-link-drive "$APP/Contents/MacOS/get-link-drive"
           cp packaging/Info.plist "$APP/Contents/Info.plist"
           codesign --force --deep --sign - "$APP"
           (cd dist && ditto -c -k --keepParent "Get Link Drive.app" "../${{ matrix.ten }}.zip")
