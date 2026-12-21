@@ -209,3 +209,17 @@ pub fn thanh_dau(ui: &mut egui::Ui, tieu_de: &str, phu: &str) {
         p.text(egui::pos2(r.right() - 24.0, r.center().y - 1.5), egui::Align2::RIGHT_CENTER, phu, chu(12.5), rgb(0xb8bbbe));
     });
 }
+
+/// Nút tròn 36 có dấu ✕ (vẽ bằng hai nét, không phụ thuộc phông): viền xám, rê chuột viền và nét đỏ.
+pub fn nut_dong(ui: &mut egui::Ui, tip: &str) -> egui::Response {
+    let (r, ph) = ui.allocate_exact_size(egui::vec2(36.0, 36.0), Sense::click());
+    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
+    let re = ph.hovered();
+    let p = ui.painter();
+    p.circle(r.center(), 17.5, if re { DO_NEN } else { Color32::WHITE }, Stroke::new(1.0, if re { DO } else { VIEN }));
+    let (c, d) = (r.center(), 5.5);
+    let net = Stroke::new(1.8, if re { DO } else { CHU_VUA });
+    p.line_segment([c + egui::vec2(-d, -d), c + egui::vec2(d, d)], net);
+    p.line_segment([c + egui::vec2(-d, d), c + egui::vec2(d, -d)], net);
+    ph.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
+}
