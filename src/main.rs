@@ -2,6 +2,7 @@
 //! (cột A đường dẫn PDF, cột B link xem) rồi báo số liệu.
 #![cfg_attr(windows, windows_subsystem = "windows")] // không mở cửa sổ đen trên Windows
 
+mod gan_day;
 mod giao_dien;
 mod may_tinh;
 mod quet;
@@ -16,7 +17,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 
-/// Báo cáo sau khi chạy xong, hiện trên màn hình.
+/// Báo cáo sau khi chạy xong, hiện trên màn hình (lưu kèm danh sách gần đây để xem lại).
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct BaoCao {
     goc: PathBuf,
     file_ra: PathBuf,
@@ -43,6 +45,11 @@ enum TrangThai {
 struct App {
     duong_dan: String,
     trang_thai: TrangThai,
+    gan_day: Vec<gan_day::Muc>,
+    /// Đang hỏi quét lại / xem kết quả cũ cho mục gần đây thứ i.
+    hoi: Option<usize>,
+    /// Đang xem kết quả cũ (lấy lúc …), chưa quét lại.
+    xem_cu: Option<String>,
 }
 
 fn main() -> eframe::Result {
@@ -74,7 +81,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             gd::cai_phong(&cc.egui_ctx);
-            Ok(Box::new(App { duong_dan: String::new(), trang_thai: TrangThai::Cho }))
+            Ok(Box::new(App { duong_dan: String::new(), trang_thai: TrangThai::Cho, gan_day: gan_day::doc(), hoi: None, xem_cu: None }))
         }),
     )
 }
@@ -120,6 +127,29 @@ fn chay(goc: PathBuf, tien_do: Arc<TienDo>) -> Result<BaoCao, String> {
     })
 }
 
+/// Một dòng thư mục gần đây: tên thư mục đậm, đường dẫn xám (xuống dòng), số liệu lần lấy; cả khung bấm được.
+fn muc_gan_day(ui: &mut egui::Ui, m: &gan_day::Muc) -> egui::Response {
+    let b = &m.bao_cao;
+    let duong_dan = b.goc.display().to_string();
+    let ten = b.goc.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| duong_dan.clone());
+    let khung = egui::Frame::new().fill(egui::Color32::WHITE).stroke(egui::Stroke::new(1.0, gd::VIEN_NHAT)).corner_radius(8).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(&ten).font(gd::dam(15.0)).color(gd::CHU));
+            let (chu, mau, nen) = if b.co_link == b.tong { ("Đủ link", gd::XANH_LA, gd::XANH_LA_NEN) } else { ("Thiếu link", gd::CAM, gd::CAM_NEN) };
+            gd::chip(ui, chu, mau, nen);
+        });
+        ui.add(egui::Label::new(egui::RichText::new(&duong_dan).color(gd::CHU_PHU).size(12.5)).wrap_mode(egui::TextWrapMode::Wrap).selectable(false));
+        ui.label(egui::RichText::new(format!("{} PDF · {} có link · {}", so(b.tong), so(b.co_link), m.luc)).color(gd::CHU_VUA).size(12.5));
+    });
+    let r = ui.interact(khung.response.rect, ui.scope_id().with(("gan_day", &duong_dan)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    if r.hovered() {
+        ui.painter().rect_stroke(khung.response.rect, 8, egui::Stroke::new(1.5, gd::XANH), egui::StrokeKind::Inside);
+    }
+    ui.add_space(2.0);
+    r
+}
+
 fn mo(p: &Path) {
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("open").arg(p).spawn();
@@ -151,6 +181,7 @@ impl App {
             self.trang_thai = TrangThai::Loi(format!("Không tìm thấy thư mục:\n{}", p.display()));
             return;
         }
+        self.xem_cu = None;
         let tien_do = Arc::new(TienDo::default());
         let (gui, nhan) = mpsc::channel();
         let (td, ctx2) = (tien_do.clone(), ctx.clone());
@@ -159,6 +190,63 @@ impl App {
             ctx2.request_repaint();
         });
         self.trang_thai = TrangThai::DangChay { tien_do, nhan };
+    }
+}
+
+impl App {
+    /// Hộp hỏi khi bấm thư mục gần đây: quét lại từ đầu, hay xem kết quả lần trước (không quét).
+    fn hop_hoi(&mut self, ctx: &egui::Context) {
+        let Some(i) = self.hoi.filter(|&i| i < self.gan_day.len()) else {
+            self.hoi = None;
+            return;
+        };
+        enum Chon {
+            QuetLai,
+            XemCu,
+            Thoi,
+        }
+        let m = &self.gan_day[i];
+        let r = egui::Modal::new(egui::Id::unique("hoi_gan_day"))
+            .frame(egui::Frame::new().fill(egui::Color32::WHITE).corner_radius(16).inner_margin(24))
+            .show(ctx, |ui| {
+                ui.set_max_width(460.0);
+                ui.label(egui::RichText::new("Thư mục đã lấy link").font(gd::dam(18.0)));
+                ui.add(egui::Label::new(egui::RichText::new(m.bao_cao.goc.display().to_string()).color(gd::CHU_PHU)).wrap_mode(egui::TextWrapMode::Wrap));
+                ui.add_space(4.0);
+                ui.label(format!("Lần trước lúc {}: {} PDF, {} có link.", m.luc, so(m.bao_cao.tong), so(m.bao_cao.co_link)));
+                ui.label(egui::RichText::new("Quét lại để lấy cả file người khác mới đẩy lên sau lần đó.").color(gd::CHU_PHU));
+                ui.add_space(10.0);
+                let mut c = None;
+                ui.horizontal(|ui| {
+                    if gd::nut(ui, "Quét lại", KieuNut::Chinh, true).clicked() {
+                        c = Some(Chon::QuetLai);
+                    }
+                    if gd::nut(ui, "Xem kết quả cũ", KieuNut::Vien, true).clicked() {
+                        c = Some(Chon::XemCu);
+                    }
+                    if gd::nut(ui, "Thôi", KieuNut::Vien, true).clicked() {
+                        c = Some(Chon::Thoi);
+                    }
+                });
+                c
+            });
+        let c = if r.should_close() { Some(Chon::Thoi) } else { r.inner };
+        match c {
+            Some(Chon::QuetLai) => {
+                self.hoi = None;
+                self.duong_dan = self.gan_day[i].bao_cao.goc.display().to_string();
+                self.bat_dau(ctx);
+            }
+            Some(Chon::XemCu) => {
+                self.hoi = None;
+                let m = &self.gan_day[i];
+                self.duong_dan = m.bao_cao.goc.display().to_string();
+                self.xem_cu = Some(m.luc.clone());
+                self.trang_thai = TrangThai::Xong(m.bao_cao.clone());
+            }
+            Some(Chon::Thoi) => self.hoi = None,
+            None => {}
+        }
     }
 }
 
@@ -193,6 +281,7 @@ impl eframe::App for App {
                             giay: b.giay,
                             file_excel: b.file_ra.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
                         });
+                        gan_day::them(&mut self.gan_day, gan_day::Muc { luc: chrono::Local::now().format("%H:%M · %d.%m.%Y").to_string(), bao_cao: b.clone() });
                         TrangThai::Xong(b)
                     }
                     Err(e) if e.is_empty() => TrangThai::DaHuy,
@@ -204,6 +293,7 @@ impl eframe::App for App {
         }
         let dang_chay = matches!(self.trang_thai, TrangThai::DangChay { .. });
 
+        self.hop_hoi(ctx);
         gd::thanh_dau(ui, "Lấy link Google Drive", "PDF → Excel: đường dẫn + link xem");
         egui::CentralPanel::default().frame(egui::Frame::new().fill(gd::NEN).inner_margin(20)).show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
@@ -241,6 +331,7 @@ impl eframe::App for App {
                         if co_x && gd::nut_dong(ui, "Bỏ thư mục này, chọn thư mục khác").clicked() {
                             self.duong_dan.clear();
                             self.trang_thai = TrangThai::Cho;
+                            self.xem_cu = None;
                         }
                         if gd::nut_rong(ui, "Chọn", KieuNut::Vien, !dang_chay, rong_chon).on_hover_text("Chọn thư mục").clicked() {
                             if let Some(p) = rfd::FileDialog::new().pick_folder() {
@@ -262,11 +353,30 @@ impl eframe::App for App {
                 ui.add_space(12.0);
 
                 match &self.trang_thai {
-                    TrangThai::Cho => {
+                    // Đã chọn thư mục nhưng chưa lấy link: khung Kết quả chờ.
+                    TrangThai::Cho if !self.duong_dan.trim().is_empty() => {
                         gd::tam(ui, |ui| {
                             ui.label(egui::RichText::new("Kết quả").font(gd::dam(20.0)));
-                            ui.label(egui::RichText::new("File Excel lưu ra Desktop: link_<tên thư mục>.xlsx — cột A đường dẫn file PDF, cột B link xem trên Google Drive. Đã có file cùng tên thì thêm (2), (3)…, không ghi đè.").color(gd::CHU_PHU));
+                            ui.label(egui::RichText::new("Bấm Lấy link để quét. File Excel lưu ra Desktop: link_<tên thư mục>.xlsx — cột A đường dẫn file PDF, cột B link xem trên Google Drive. Đã có file cùng tên thì thêm (2), (3)…, không ghi đè.").color(gd::CHU_PHU));
                         });
+                    }
+                    // Chưa chọn thư mục: 5 thư mục lấy link gần đây; bấm vào thì hỏi quét lại hay xem kết quả cũ.
+                    TrangThai::Cho => {
+                        let mut chon: Option<usize> = None;
+                        gd::tam(ui, |ui| {
+                            ui.label(egui::RichText::new("Gần đây").font(gd::dam(20.0)));
+                            if self.gan_day.is_empty() {
+                                ui.label(egui::RichText::new("Chưa lấy link thư mục nào. Thư mục đã lấy sẽ hiện ở đây để bấm lấy lại nhanh.").color(gd::CHU_PHU));
+                            }
+                            for (i, m) in self.gan_day.iter().enumerate() {
+                                if muc_gan_day(ui, m).clicked() {
+                                    chon = Some(i);
+                                }
+                            }
+                        });
+                        if chon.is_some() {
+                            self.hoi = chon;
+                        }
                     }
                     TrangThai::DangChay { tien_do, .. } => {
                         let (tim, doc) = (tien_do.da_tim.load(Ordering::Relaxed), tien_do.da_doc.load(Ordering::Relaxed));
@@ -302,7 +412,13 @@ impl eframe::App for App {
                                 } else {
                                     gd::chip(ui, "Thiếu link", gd::CAM, gd::CAM_NEN);
                                 }
+                                if self.xem_cu.is_some() {
+                                    gd::chip(ui, "Kết quả cũ", gd::CHU_VUA, gd::VIEN_NHAT);
+                                }
                             });
+                            if let Some(luc) = &self.xem_cu {
+                                ui.label(egui::RichText::new(format!("Kết quả lần lấy lúc {luc}, chưa quét lại — file mới đẩy lên sau đó chưa có. Bấm Lấy link để quét lại từ đầu.")).color(gd::CAM));
+                            }
                             ui.add_space(4.0);
                             let rong = (ui.available_width() - 3.0 * 8.0) / 4.0;
                             ui.horizontal(|ui| {
@@ -336,7 +452,7 @@ impl eframe::App for App {
                             }
                             ui.add_space(4.0);
                             ui.horizontal(|ui| {
-                                if gd::nut(ui, "Mở file Excel", KieuNut::Chinh, true).clicked() {
+                                if gd::nut(ui, "Mở file Excel", KieuNut::Chinh, b.file_ra.exists()).on_disabled_hover_text("File Excel đã bị xoá hoặc chuyển đi").clicked() {
                                     mo(&b.file_ra);
                                 }
                                 if gd::nut(ui, "Mở thư mục chứa", KieuNut::Vien, true).clicked() {
