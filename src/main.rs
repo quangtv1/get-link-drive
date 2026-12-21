@@ -25,6 +25,7 @@ struct BaoCao {
     dung_luong: u64,
     loi_doc: Vec<String>,
     so_sheet: usize,
+    o: String,
     giay: f32,
 }
 
@@ -79,6 +80,7 @@ fn chay(goc: PathBuf, tien_do: Arc<TienDo>) -> Result<BaoCao, String> {
     if !goc.is_dir() {
         return Err(format!("Không tìm thấy thư mục:\n{}", goc.display()));
     }
+    let o = quet::kiem_tra_drive(&goc)?;
     let kq: KetQuaQuet = quet::quet(&goc, tien_do.clone());
     // Hủy giữa chừng: trả lỗi rỗng (giao diện hiểu là "Đã hủy"), không ghi Excel.
     if tien_do.da_huy() {
@@ -108,6 +110,7 @@ fn chay(goc: PathBuf, tien_do: Arc<TienDo>) -> Result<BaoCao, String> {
         dung_luong: kq.tong_dung_luong,
         loi_doc: kq.loi_doc,
         so_sheet,
+        o: o.to_string(),
         giay: kq.thoi_gian.as_secs_f32(),
         goc,
         file_ra,
@@ -314,6 +317,7 @@ impl eframe::App for App {
                                         ui.add(egui::Label::new(v).wrap_mode(egui::TextWrapMode::Wrap));
                                     });
                                 };
+                                dong("Ổ Drive", b.o.clone());
                                 dong("Thư mục", b.goc.display().to_string());
                                 dong("Thư mục con", so(b.so_thu_muc));
                                 dong("Dung lượng", format!("{:.2} GB", b.dung_luong as f64 / 1e9));
