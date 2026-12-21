@@ -12,7 +12,6 @@ const GACH: &str = "-----------------";
 pub struct ThongTinMay {
     pub ma: String,
     pub ten: String,
-    pub he_dieu_hanh: String,
     pub mac: String,
     pub ip_noi_bo: String,
     pub ip_public: String,
@@ -43,7 +42,7 @@ pub fn gui_nen(kq: KetQua) {
         return;
     }
     std::thread::spawn(move || {
-        let tin = soan_tin(&thong_tin_may(), &kq, &chrono::Local::now().format("%d/%m/%Y %H:%M:%S").to_string());
+        let tin = soan_tin(&thong_tin_may(), &kq, &chrono::Local::now().format("%d.%m.%Y, %H:%M:%S").to_string());
         if let Err(e) = gui(&tin) {
             eprintln!("Không gửi được Telegram: {e}");
         }
@@ -80,27 +79,46 @@ pub fn so(n: usize) -> String {
     out
 }
 
-/// Tin chữ thường (không HTML): tiêu đề, phần máy tính, đường gạch, phần chức năng.
+/// Số thực 2 chữ số lẻ, bỏ số 0 thừa, dấu phẩy thập phân: 12.30 → "12,3" (như soThuc của sohoa-sm).
+fn so_thuc(x: f64) -> String {
+    let s = format!("{:.2}", x.max(0.0));
+    let (nguyen, le) = s.split_once('.').unwrap_or((&s, ""));
+    let le = le.trim_end_matches('0');
+    let n = so(nguyen.parse().unwrap_or(0));
+    if le.is_empty() { n } else { format!("{n},{le}") }
+}
+
+/// "X phút, Y,Z giây" (như phutGiay của sohoa-sm).
+fn phut_giay(giay: f32) -> String {
+    let g = giay.max(0.0);
+    let phut = (g / 60.0).floor();
+    format!("{} phút, {} giây", phut as u64, format!("{:.1}", g - phut * 60.0).replace('.', ","))
+}
+
+/// Đường dẫn quá dài thì giữ 1000 ký tự cuối (như thuMucGon của sohoa-sm).
+fn thu_muc_gon(s: &str) -> String {
+    let n = s.chars().count();
+    if n > 1000 { format!("…{}", s.chars().skip(n - 1000).collect::<String>()) } else { s.to_string() }
+}
+
+/// Tin chữ thường (không HTML), cùng khung với sohoa-sm: tiêu đề, phần máy tính, đường gạch, phần chức năng.
 pub fn soan_tin(may: &ThongTinMay, kq: &KetQua, luc: &str) -> String {
-    let tieu_de = if kq.co_link == kq.so_pdf { "🔗 LẤY LINK DRIVE" } else { "🔗 LẤY LINK DRIVE (THIẾU LINK)" };
     let chuc_nang = [
         format!("Ổ Drive: {}", kq.o_drive),
-        format!("Thư mục: {}", kq.thu_muc),
+        format!("Thư mục: {}", thu_muc_gon(&kq.thu_muc)),
         format!("File PDF: {}", so(kq.so_pdf)),
-        format!("Có link: {}", so(kq.co_link)),
-        format!("Chưa có link: {}", so(kq.chua_co_link)),
+        format!("Có link: {}/{} · thiếu {}", so(kq.co_link), so(kq.so_pdf), so(kq.chua_co_link)),
         format!("Tên dạng (1): {}", so(kq.ten_trung)),
         format!("Thư mục con: {}", so(kq.thu_muc_con)),
-        format!("Dung lượng: {:.2} GB", kq.dung_luong as f64 / 1e9).replace('.', ","),
-        format!("Thời gian quét: {:.1} giây", kq.giay).replace('.', ","),
+        format!("Dung lượng: {} GB", so_thuc(kq.dung_luong as f64 / 1e9)),
         format!("File Excel: {}", kq.file_excel),
-        format!("Lúc: {luc}"),
+        format!("Thời điểm: {luc}"),
+        format!("Thời gian chạy: {}", phut_giay(kq.giay)),
     ];
     format!(
-        "{tieu_de}\n\nThông tin máy tính\n- Mã máy: {}\n- Tên PC: {}\n- Hệ điều hành: {}\n- Địa chỉ MAC: {}\n- IP nội bộ: {}\n- IP public: {}\n- Phiên bản: {}\n{GACH}\nThông tin chức năng\n{}",
+        "🔗 LẤY LINK DRIVE\n\nThông tin máy tính\n- Mã máy: {}\n- Tên PC: {}\n- Địa chỉ MAC: {}\n- IP nội bộ: {}\n- IP public: {}\n- Phiên bản: {}\n{GACH}\nThông tin chức năng\n{}",
         may.ma,
         may.ten,
-        may.he_dieu_hanh,
         may.mac,
         may.ip_noi_bo,
         may.ip_public,
@@ -113,7 +131,6 @@ pub fn thong_tin_may() -> ThongTinMay {
     ThongTinMay {
         ma: ma_may(),
         ten: whoami::devicename().unwrap_or_else(|_| "?".into()),
-        he_dieu_hanh: he_dieu_hanh(),
         mac: match mac_address::get_mac_address() {
             Ok(Some(m)) => m.to_string().to_uppercase(),
             _ => "?".into(),
@@ -124,14 +141,6 @@ pub fn thong_tin_may() -> ThongTinMay {
     }
 }
 
-fn he_dieu_hanh() -> String {
-    let ten = match std::env::consts::OS {
-        "macos" => "macOS",
-        "windows" => "Windows",
-        k => k,
-    };
-    format!("{ten} {}", std::env::consts::ARCH)
-}
 
 /// IP LAN của card mạng ra Internet: "kết nối" UDP để hệ điều hành chọn card, không gửi gói tin nào.
 fn ip_noi_bo() -> String {
@@ -196,11 +205,13 @@ mod tests {
 
     #[test]
     fn tin_dung_khung() {
-        let may = ThongTinMay { ma: "SM-0000-0000-0000".into(), ten: "pc".into(), he_dieu_hanh: "macOS aarch64".into(), mac: "?".into(), ip_noi_bo: "?".into(), ip_public: "?".into(), phien_ban: "0.1.0".into() };
-        let kq = KetQua { o_drive: "My Drive".into(), thu_muc: "/a".into(), so_pdf: 53714, co_link: 53714, chua_co_link: 0, ten_trung: 76, thu_muc_con: 560, dung_luong: 12_345_000_000, giay: 0.6, file_excel: "link_a.xlsx".into() };
-        let t = soan_tin(&may, &kq, "21/12/2026 10:00:00");
-        assert!(t.starts_with("🔗 LẤY LINK DRIVE\n\nThông tin máy tính\n- Mã máy: SM-0000-0000-0000"));
-        assert!(t.contains("- File PDF: 53.714\n") && t.contains("- Dung lượng: 12,35 GB") && t.contains("- Thời gian quét: 0,6 giây"));
+        let may = ThongTinMay { ma: "SM-0000-0000-0000".into(), ten: "pc".into(), mac: "?".into(), ip_noi_bo: "?".into(), ip_public: "?".into(), phien_ban: "0.1.0".into() };
+        let kq = KetQua { o_drive: "My Drive".into(), thu_muc: "/a".into(), so_pdf: 53714, co_link: 53714, chua_co_link: 0, ten_trung: 76, thu_muc_con: 560, dung_luong: 12_345_000_000, giay: 75.25, file_excel: "link_a.xlsx".into() };
+        let t = soan_tin(&may, &kq, "21.12.2026, 10:00:00");
+        assert!(t.starts_with("🔗 LẤY LINK DRIVE\n\nThông tin máy tính\n- Mã máy: SM-0000-0000-0000\n- Tên PC: pc\n- Địa chỉ MAC"));
+        assert!(t.contains("- File PDF: 53.714\n") && t.contains("- Có link: 53.714/53.714 · thiếu 0\n"));
+        assert!(t.contains("- Dung lượng: 12,35 GB") && t.contains("- Thời gian chạy: 1 phút, 15,2 giây"));
+        assert_eq!((so_thuc(12.3), so_thuc(5.0), so_thuc(1234.5)), ("12,3".into(), "5".into(), "1.234,5".into()));
         assert!(t.contains(GACH));
     }
 
