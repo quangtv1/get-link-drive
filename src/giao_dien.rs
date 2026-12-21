@@ -102,11 +102,21 @@ pub enum KieuNut {
     Huy,
 }
 
-/// Nút viên thuốc cao 36, đệm ngang 18, chữ Red Hat Text vừa 13. `bat = false`: mờ, không bấm được.
+/// Bề rộng nút viên thuốc vừa chữ dài nhất trong `nhan` (đệm 18 mỗi bên).
+pub fn rong_nut(ui: &egui::Ui, nhan: &[&str]) -> f32 {
+    nhan.iter().map(|n| ui.painter().layout_no_wrap((*n).into(), dam(13.0), CHU).size().x).fold(0.0, f32::max) + 36.0
+}
+
+/// Nút viên thuốc cao 36, chữ Red Hat Text vừa 13, rộng vừa chữ. `bat = false`: mờ, không bấm được.
 pub fn nut(ui: &mut egui::Ui, nhan: &str, kieu: KieuNut, bat: bool) -> egui::Response {
+    let rong = rong_nut(ui, &[nhan]);
+    nut_rong(ui, nhan, kieu, bat, rong)
+}
+
+/// Nút viên thuốc rộng cố định `rong` (để chữ đổi mà khung không nhảy).
+pub fn nut_rong(ui: &mut egui::Ui, nhan: &str, kieu: KieuNut, bat: bool, rong: f32) -> egui::Response {
     let f = dam(13.0);
-    let g = ui.painter().layout_no_wrap(nhan.into(), f.clone(), CHU);
-    let (r, ph) = ui.allocate_exact_size(egui::vec2(g.size().x + 36.0, 36.0), if bat { Sense::click() } else { Sense::hover() });
+    let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, 36.0), if bat { Sense::click() } else { Sense::hover() });
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, bat, nhan));
     let re = bat && ph.hovered();
     let (nen, vien, mau) = match (kieu, re) {

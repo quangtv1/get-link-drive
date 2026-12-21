@@ -205,7 +205,12 @@ impl eframe::App for App {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         // Ô đường dẫn kiêm ô kéo thả: viền xám mảnh 1 px, đang kéo thư mục qua cửa sổ thì viền và nền xanh.
-                        let rong = ui.available_width() - if da_chon && !dang_chay { 304.0 } else { 260.0 };
+                        // Hai nút sát phải, ô đường dẫn chiếm phần còn lại.
+                        let khe = ui.spacing().item_spacing.x;
+                        let co_x = da_chon && !dang_chay;
+                        let rong_chinh = gd::rong_nut(ui, &["Lấy link", "Hủy", "Đang hủy…"]);
+                        let rong_chon = gd::rong_nut(ui, &["Chọn"]);
+                        let rong = ui.available_width() - rong_chinh - rong_chon - 2.0 * khe - if co_x { 36.0 + khe } else { 0.0 };
                         let r = egui::Frame::new()
                             .fill(if dang_keo { gd::XANH_NHAT } else { egui::Color32::WHITE })
                             .stroke(egui::Stroke::new(1.0, if dang_keo { gd::XANH } else { gd::VIEN }))
@@ -224,11 +229,11 @@ impl eframe::App for App {
                             .inner;
                         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                         // ✕: bỏ thư mục đang chọn và kết quả trên màn hình để chọn thư mục khác.
-                        if da_chon && !dang_chay && gd::nut_dong(ui, "Bỏ thư mục này, chọn thư mục khác").clicked() {
+                        if co_x && gd::nut_dong(ui, "Bỏ thư mục này, chọn thư mục khác").clicked() {
                             self.duong_dan.clear();
                             self.trang_thai = TrangThai::Cho;
                         }
-                        if gd::nut(ui, "Chọn thư mục…", KieuNut::Vien, !dang_chay).clicked() {
+                        if gd::nut_rong(ui, "Chọn", KieuNut::Vien, !dang_chay, rong_chon).on_hover_text("Chọn thư mục").clicked() {
                             if let Some(p) = rfd::FileDialog::new().pick_folder() {
                                 self.duong_dan = p.display().to_string();
                             }
@@ -237,10 +242,10 @@ impl eframe::App for App {
                         if let TrangThai::DangChay { tien_do, .. } = &self.trang_thai {
                             // Đang quét: nút chính thành Hủy; bấm thì báo luồng quét dừng.
                             let dang_huy = tien_do.da_huy();
-                            if gd::nut(ui, if dang_huy { "Đang hủy…" } else { "Hủy" }, KieuNut::Huy, !dang_huy).clicked() {
+                            if gd::nut_rong(ui, if dang_huy { "Đang hủy…" } else { "Hủy" }, KieuNut::Huy, !dang_huy, rong_chinh).clicked() {
                                 tien_do.huy.store(true, Ordering::Relaxed);
                             }
-                        } else if (gd::nut(ui, "Lấy link", KieuNut::Chinh, co_duong_dan).clicked() || enter) && co_duong_dan {
+                        } else if (gd::nut_rong(ui, "Lấy link", KieuNut::Chinh, co_duong_dan, rong_chinh).clicked() || enter) && co_duong_dan {
                             self.bat_dau(ctx);
                         }
                     });
