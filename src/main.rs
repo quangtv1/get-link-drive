@@ -33,6 +33,7 @@ enum TrangThai {
     DangChay { tien_do: Arc<TienDo>, nhan: mpsc::Receiver<Result<BaoCao, String>> },
     Xong(BaoCao),
     Loi(String),
+    DaHuy,
 }
 
 struct App {
@@ -78,7 +79,11 @@ fn chay(goc: PathBuf, tien_do: Arc<TienDo>) -> Result<BaoCao, String> {
     if !goc.is_dir() {
         return Err(format!("Không tìm thấy thư mục:\n{}", goc.display()));
     }
-    let kq: KetQuaQuet = quet::quet(&goc, tien_do);
+    let kq: KetQuaQuet = quet::quet(&goc, tien_do.clone());
+    // Hủy giữa chừng: trả lỗi rỗng (giao diện hiểu là "Đã hủy"), không ghi Excel.
+    if tien_do.da_huy() {
+        return Err(String::new());
+    }
     if kq.files.is_empty() {
         return Err(format!("Không có file PDF nào trong thư mục:\n{}", goc.display()));
     }
@@ -181,6 +186,7 @@ impl eframe::App for App {
             if let Ok(r) = nhan.try_recv() {
                 self.trang_thai = match r {
                     Ok(b) => TrangThai::Xong(b),
+                    Err(e) if e.is_empty() => TrangThai::DaHuy,
                     Err(e) => TrangThai::Loi(e),
                 };
             } else {
@@ -228,7 +234,13 @@ impl eframe::App for App {
                             }
                         }
                         let co_duong_dan = !self.duong_dan.trim().is_empty();
-                        if (gd::nut(ui, "Lấy link", KieuNut::Chinh, !dang_chay && co_duong_dan).clicked() || enter) && co_duong_dan && !dang_chay {
+                        if let TrangThai::DangChay { tien_do, .. } = &self.trang_thai {
+                            // Đang quét: nút chính thành Hủy; bấm thì báo luồng quét dừng.
+                            let dang_huy = tien_do.da_huy();
+                            if gd::nut(ui, if dang_huy { "Đang hủy…" } else { "Hủy" }, KieuNut::Huy, !dang_huy).clicked() {
+                                tien_do.huy.store(true, Ordering::Relaxed);
+                            }
+                        } else if (gd::nut(ui, "Lấy link", KieuNut::Chinh, co_duong_dan).clicked() || enter) && co_duong_dan {
                             self.bat_dau(ctx);
                         }
                     });
@@ -251,6 +263,12 @@ impl eframe::App for App {
                                 ui.label(egui::RichText::new(t).font(gd::dam(17.0)));
                             });
                             gd::thanh_tien_do(ui, if doc == 0 { 0.0 } else { doc as f32 / tim.max(1) as f32 });
+                        });
+                    }
+                    TrangThai::DaHuy => {
+                        gd::tam(ui, |ui| {
+                            gd::chip(ui, "Đã hủy", gd::CHU_VUA, gd::VIEN_NHAT);
+                            ui.label(egui::RichText::new("Đã dừng quét, không tạo file Excel. Bấm Lấy link để quét lại từ đầu.").color(gd::CHU_PHU));
                         });
                     }
                     TrangThai::Loi(e) => {

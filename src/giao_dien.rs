@@ -98,6 +98,8 @@ pub enum KieuNut {
     Chinh,
     /// Viền xám chữ đen; rê chuột viền và chữ chuyển xanh.
     Vien,
+    /// Viền đỏ chữ đỏ (Hủy); rê chuột nền đỏ nhạt.
+    Huy,
 }
 
 /// Nút viên thuốc cao 36, đệm ngang 18, chữ Red Hat Text vừa 13. `bat = false`: mờ, không bấm được.
@@ -112,6 +114,8 @@ pub fn nut(ui: &mut egui::Ui, nhan: &str, kieu: KieuNut, bat: bool) -> egui::Res
         (KieuNut::Chinh, true) => (XANH_DAM, XANH_DAM, Color32::WHITE),
         (KieuNut::Vien, false) => (Color32::WHITE, VIEN, CHU),
         (KieuNut::Vien, true) => (Color32::WHITE, XANH, XANH),
+        (KieuNut::Huy, false) => (Color32::WHITE, DO, DO),
+        (KieuNut::Huy, true) => (DO_NEN, DO, DO),
     };
     let mo = |c: Color32| if bat { c } else { tron(c, Color32::WHITE, 0.45) };
     let p = ui.painter();

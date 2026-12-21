@@ -5,7 +5,7 @@ use rayon::prelude::*;
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering as AO};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering as AO};
 use std::time::{Duration, Instant};
 
 /// Một file PDF tìm được và link xem trên Drive (None nếu không đọc được mã).
@@ -27,6 +27,14 @@ pub struct KetQuaQuet {
 pub struct TienDo {
     pub da_tim: AtomicUsize,
     pub da_doc: AtomicUsize,
+    /// Người dùng bấm Hủy: dừng quét sớm nhất có thể.
+    pub huy: AtomicBool,
+}
+
+impl TienDo {
+    pub fn da_huy(&self) -> bool {
+        self.huy.load(AO::Relaxed)
+    }
 }
 
 /// Đọc mã file Drive. macOS: thuộc tính mở rộng; Windows: luồng dữ liệu phụ `user.drive.id`.
@@ -99,6 +107,9 @@ pub fn quet(goc: &Path, tien_do: Arc<TienDo>) -> KetQuaQuet {
     let mut loi_doc = Vec::new();
 
     for entry in walkdir::WalkDir::new(goc) {
+        if tien_do.da_huy() {
+            break;
+        }
         let entry = match entry {
             Ok(e) => e,
             Err(e) => {
@@ -123,7 +134,8 @@ pub fn quet(goc: &Path, tien_do: Arc<TienDo>) -> KetQuaQuet {
     let files = paths
         .into_par_iter()
         .map(|duong_dan| {
-            let link = doc_ma(&duong_dan).map(|m| link_xem(&m));
+            // Đã hủy: bỏ qua phần còn lại (kết quả sẽ bị bỏ, không ghi Excel).
+            let link = if tien_do.da_huy() { None } else { doc_ma(&duong_dan).map(|m| link_xem(&m)) };
             tien_do.da_doc.fetch_add(1, AO::Relaxed);
             FilePdf { duong_dan, link }
         })
@@ -141,6 +153,24 @@ pub fn quet(goc: &Path, tien_do: Arc<TienDo>) -> KetQuaQuet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quet_tim_pdf_va_dung_khi_huy() {
+        let d = std::env::temp_dir().join(format!("get-link-drive-test-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("H1/1")).unwrap();
+        for f in ["H1/1/1.2.pdf", "H1/1/1.10.pdf", "H1/1/ghi-chu.txt", "H1/1/._1.2.pdf"] {
+            std::fs::write(d.join(f), b"x").unwrap();
+        }
+        let kq = quet(&d, Arc::new(TienDo::default()));
+        let ten: Vec<_> = kq.files.iter().map(|f| f.duong_dan.file_name().unwrap().to_string_lossy().to_string()).collect();
+        assert_eq!(ten, ["1.2.pdf", "1.10.pdf"]);
+        assert!(kq.files.iter().all(|f| f.link.is_none()), "file ngoài Drive không có link");
+
+        let td = Arc::new(TienDo::default());
+        td.huy.store(true, AO::Relaxed);
+        assert!(quet(&d, td).files.is_empty(), "đã hủy thì không quét tiếp");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     #[test]
     fn sap_xep_theo_so() {
