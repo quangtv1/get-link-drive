@@ -4,11 +4,16 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 eframe = "0.38.1"
 jwalk = "0.9.0"
+mac_address = "1"
 rayon = "1.12.0"
 rfd = "0.18.0"
 rust_xlsxwriter = "0.106.0"
+sha2 = "0.10"
+ureq = "3"
+whoami = "2"
 
 [target."cfg(unix)".dependencies]
 xattr = "1.7.0"

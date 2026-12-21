@@ -17,6 +17,12 @@ App chỉ đọc thuộc tính file có sẵn trên máy: không tải nội dun
 
 Mỗi sheet tối đa 65.000 dòng (giới hạn link của Excel); nhiều hơn thì tự chia thêm sheet.
 
+## Thống kê gửi về Telegram
+
+Mỗi lần lấy link xong, bản phát hành gửi một tin vào nhóm Telegram của nhóm phát triển gồm: mã máy (dạng `SM-…`), tên máy, hệ điều hành, địa chỉ MAC, IP nội bộ, IP public, phiên bản, và kết quả (đường dẫn thư mục, số file, số có link, dung lượng, thời gian, tên file Excel). Không gửi nội dung file hay danh sách link.
+
+Token bot đưa vào lúc build qua biến môi trường `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID` (GitHub Secrets). Tự build không đặt hai biến này thì app không gửi gì.
+
 ## Tải về
 
 Vào tab **Actions** (bản build mới nhất) hoặc **Releases**:

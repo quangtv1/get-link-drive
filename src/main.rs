@@ -4,11 +4,13 @@
 
 mod giao_dien;
 mod quet;
+mod telegram;
 mod xuat_excel;
 
 use eframe::egui;
 use giao_dien::{self as gd, KieuNut};
 use quet::{KetQuaQuet, TienDo};
+use telegram::so;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
@@ -140,18 +142,6 @@ fn danh_sach(ui: &mut egui::Ui, tieu_de: &str, ds: &[String]) {
     });
 }
 
-fn so(n: usize) -> String {
-    // 53614 -> 53.614
-    let s = n.to_string();
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
-            out.push('.');
-        }
-        out.push(c);
-    }
-    out
-}
 
 impl App {
     fn bat_dau(&mut self, ctx: &egui::Context) {
@@ -188,7 +178,22 @@ impl eframe::App for App {
         if let TrangThai::DangChay { nhan, .. } = &self.trang_thai {
             if let Ok(r) = nhan.try_recv() {
                 self.trang_thai = match r {
-                    Ok(b) => TrangThai::Xong(b),
+                    Ok(b) => {
+                        // Mỗi lần lấy link xong: gửi Telegram thông tin máy + kết quả (luồng nền).
+                        telegram::gui_nen(telegram::KetQua {
+                            o_drive: b.o.clone(),
+                            thu_muc: b.goc.display().to_string(),
+                            so_pdf: b.tong,
+                            co_link: b.co_link,
+                            chua_co_link: b.khong_link.len(),
+                            ten_trung: b.trung_ten.len(),
+                            thu_muc_con: b.so_thu_muc,
+                            dung_luong: b.dung_luong,
+                            giay: b.giay,
+                            file_excel: b.file_ra.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+                        });
+                        TrangThai::Xong(b)
+                    }
                     Err(e) if e.is_empty() => TrangThai::DaHuy,
                     Err(e) => TrangThai::Loi(e),
                 };
