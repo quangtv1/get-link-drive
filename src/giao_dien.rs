@@ -14,7 +14,6 @@ pub const CHU_VUA: Color32 = rgb(0x4d4d4d);
 pub const CHU_PHU: Color32 = rgb(0x6a6e73);
 pub const VIEN: Color32 = rgb(0xd2d2d2);
 pub const VIEN_NHAT: Color32 = rgb(0xe0e0e0);
-pub const VIEN_DUT: Color32 = rgb(0xb8bbbe);
 pub const XAM_NEN: Color32 = rgb(0xfafafa);
 pub const XANH: Color32 = rgb(0x0066cc);
 pub const XANH_DAM: Color32 = rgb(0x004d99);
@@ -135,39 +134,6 @@ pub fn tam<R>(ui: &mut egui::Ui, noi_dung: impl FnOnce(&mut egui::Ui) -> R) -> R
             noi_dung(ui)
         })
         .inner
-}
-
-/// Đường viền đứt bo góc `bo` quanh `r`.
-pub fn vien_dut(p: &egui::Painter, r: Rect, bo: f32, net: Stroke) {
-    let mut diem: Vec<egui::Pos2> = Vec::with_capacity(4 * 9 + 1);
-    let goc = [(r.right() - bo, r.top() + bo, -90.0_f32), (r.right() - bo, r.bottom() - bo, 0.0), (r.left() + bo, r.bottom() - bo, 90.0), (r.left() + bo, r.top() + bo, 180.0)];
-    for (cx, cy, bat_dau) in goc {
-        for i in 0..=8 {
-            let a = (bat_dau + 90.0 * i as f32 / 8.0).to_radians();
-            diem.push(egui::pos2(cx + bo * a.cos(), cy + bo * a.sin()));
-        }
-    }
-    diem.push(diem[0]);
-    p.extend(egui::Shape::dashed_line(&diem, net, 6.0, 4.0));
-}
-
-/// Ô thả thư mục cao `cao`: viền đứt xám, khi đang kéo file qua thì nền và viền xanh. Trả về phản hồi bấm.
-pub fn o_tha(ui: &mut egui::Ui, cao: f32, dang_keo: bool, bat: bool) -> egui::Response {
-    let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao), if bat { Sense::click() } else { Sense::hover() });
-    let sang = dang_keo || (bat && ph.hovered());
-    let p = ui.painter();
-    p.rect_filled(r, 12.0, if sang { XANH_NHAT } else { XAM_NEN });
-    vien_dut(p, r.shrink(1.0), 12.0, Stroke::new(1.5, if sang { XANH } else { VIEN_DUT }));
-    let c = r.center();
-    // Hình thư mục đơn giản
-    let tm = Rect::from_center_size(c - egui::vec2(0.0, 30.0), egui::vec2(40.0, 30.0));
-    let mau_tm = if sang { XANH } else { CHU_PHU };
-    p.rect_stroke(tm, 4.0, Stroke::new(1.8, mau_tm), StrokeKind::Middle);
-    p.line_segment([tm.left_top() + egui::vec2(0.0, 7.0), tm.right_top() + egui::vec2(0.0, 7.0)], Stroke::new(1.8, mau_tm));
-    let tieu_de = if dang_keo { "Thả thư mục vào đây" } else { "Kéo thả thư mục Google Drive vào đây" };
-    p.text(c + egui::vec2(0.0, 12.0), egui::Align2::CENTER_CENTER, tieu_de, dam(17.0), if sang { XANH_DAM } else { CHU });
-    p.text(c + egui::vec2(0.0, 36.0), egui::Align2::CENTER_CENTER, "hoặc bấm vào đây để chọn thư mục, hoặc dán đường dẫn bên dưới", chu(13.0), CHU_PHU);
-    if bat { ph.on_hover_cursor(egui::CursorIcon::PointingHand) } else { ph }
 }
 
 /// Ô số liệu: số lớn (Display 24, màu `mau`) và nhãn xám bên dưới, trên nền xám bo 12.

@@ -194,29 +194,30 @@ impl eframe::App for App {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 gd::tam(ui, |ui| {
                     ui.label(egui::RichText::new("Chọn thư mục").font(gd::dam(20.0)));
-                    ui.label(egui::RichText::new("Lấy link xem của mọi file PDF trong thư mục và các thư mục con. Có thể kéo thả thư mục khác vào cửa sổ bất cứ lúc nào. App chỉ đọc, không sửa gì trên Drive.").color(gd::CHU_PHU));
-                    // Đã có thư mục (kéo thả / chọn) thì ẩn ô thả cho gọn; vẫn thả được vào cửa sổ,
-                    // và ô thả hiện lại khi đang kéo thư mục qua cửa sổ.
+                    ui.label(egui::RichText::new("Lấy link xem của mọi file PDF trong thư mục và các thư mục con. App chỉ đọc, không sửa gì trên Drive.").color(gd::CHU_PHU));
                     let da_chon = !matches!(self.trang_thai, TrangThai::Cho) || !self.duong_dan.trim().is_empty();
-                    if dang_keo || !da_chon {
-                        ui.add_space(6.0);
-                        if gd::o_tha(ui, 150.0, dang_keo, !dang_chay).clicked() {
-                            if let Some(p) = rfd::FileDialog::new().pick_folder() {
-                                self.duong_dan = p.display().to_string();
-                                self.bat_dau(ctx);
-                            }
-                        }
-                    }
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        let o = egui::TextEdit::singleline(&mut self.duong_dan)
-                            .hint_text("Dán đường dẫn thư mục…")
-                            .font(gd::chu(14.0))
-                            .margin(egui::vec2(12.0, 9.0))
-                            .desired_width(ui.available_width() - if da_chon && !dang_chay { 304.0 } else { 260.0 });
-                        let r = ui.add_enabled(!dang_chay, o);
+                        // Ô đường dẫn kiêm ô kéo thả: viền xám mảnh 1 px, đang kéo thư mục qua cửa sổ thì viền và nền xanh.
+                        let rong = ui.available_width() - if da_chon && !dang_chay { 304.0 } else { 260.0 };
+                        let r = egui::Frame::new()
+                            .fill(if dang_keo { gd::XANH_NHAT } else { egui::Color32::WHITE })
+                            .stroke(egui::Stroke::new(1.0, if dang_keo { gd::XANH } else { gd::VIEN }))
+                            .corner_radius(6)
+                            .inner_margin(egui::Margin::symmetric(12, 9))
+                            .show(ui, |ui| {
+                                let goi_y = if dang_keo { "Thả thư mục vào đây" } else { "Kéo thả thư mục vào đây, hoặc dán đường dẫn…" };
+                                let o = egui::TextEdit::singleline(&mut self.duong_dan)
+                                    .hint_text(egui::RichText::new(goi_y).color(if dang_keo { gd::XANH_DAM } else { gd::CHU_PHU }))
+                                    .font(gd::chu(14.0))
+                                    .frame(egui::Frame::NONE)
+                                    .margin(egui::Margin::ZERO)
+                                    .desired_width(rong - 26.0);
+                                ui.add_enabled(!dang_chay, o)
+                            })
+                            .inner;
                         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                        // ✕: bỏ thư mục đang chọn và kết quả trên màn hình, hiện lại ô kéo thả để chọn thư mục khác.
+                        // ✕: bỏ thư mục đang chọn và kết quả trên màn hình để chọn thư mục khác.
                         if da_chon && !dang_chay && gd::nut_dong(ui, "Bỏ thư mục này, chọn thư mục khác").clicked() {
                             self.duong_dan.clear();
                             self.trang_thai = TrangThai::Cho;
